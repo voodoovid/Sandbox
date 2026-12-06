@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Plex Connection Test</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --panel2: #1f232c; --line: #2b303b;
+    --text: #e8eaef; --dim: #9aa1ae; --yellow: #f4b942;
+    --pass: #2ecc71; --fail: #e74c3c; --wait: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+  body { padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px)
+                   calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 16px); }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: .2px; }
+  h1 span { color: var(--yellow); }
+  .ver { color: var(--dim); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 0 0 12px; }
+  label { font-size: 13px; color: var(--dim); display: block; margin-bottom: 4px; }
+  input, select { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font-size: 16px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 14px; font-size: 15px; cursor: pointer; }
+  button:hover { border-color: var(--yellow); }
+  button.primary { background: var(--yellow); color: #1a1a1a; border-color: var(--yellow); font-weight: 600; }
+  button.ok { background: var(--pass); border-color: var(--pass); color: #08200f; font-weight: 600; }
+  button.bad { background: var(--fail); border-color: var(--fail); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .tests { list-style: none; margin: 0; padding: 0; }
+  .tests li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .tests li:first-child { border-top: 0; }
+  .pill { font-size: 12px; font-weight: 700; text-align: center; border-radius: 999px; padding: 3px 0; height: fit-content;
+    background: var(--wait); color: #fff; }
+  .pill.pass { background: var(--pass); color: #08200f; }
+  .pill.fail { background: var(--fail); }
+  .pill.run { background: var(--yellow); color: #1a1a1a; }
+  .tname { font-weight: 600; }
+  .tmsg { color: var(--dim); font-size: 13px; word-break: break-word; }
+  video { width: 100%; background: #000; border-radius: 10px; margin-top: 12px; aspect-ratio: 16/9; }
+  .hint { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Plex <span>Connection Test</span></h1>
+    <div class="ver" id="ver"></div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Plex token</h2>
+      <label for="token">Paste your Plex token (kept on this device only)</label>
+      <input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="X-Plex-Token">
+      <div class="row">
+        <button class="primary" id="saveBtn" title="Save the token on this device and run all tests">Save &amp; run tests</button>
+        <button id="copyBtn" title="Copy the saved token to the clipboard">Copy token</button>
+        <button id="removeBtn" title="Remove the saved token from this device (asks first)">Remove token</button>
+      </div>
+      <label for="ip" style="margin-top:14px">Server's local IP</label>
+      <input id="ip" type="text" value="192.168.1.50" autocapitalize="off" spellcheck="false">
+      <p class="hint">Find your token: open Plex Web on the Mac, play any item's ⋯ → Get Info → View XML, and copy the value after <b>X-Plex-Token=</b> in the address bar.</p>
+    </section>
+
+    <section class="card">
+      <h2>Results</h2>
+      <ul class="tests" id="tests"></ul>
+      <div class="row"><button id="rerunBtn" title="Run every test again">Run again</button></div>
+    </section>
+
+    <section class="card full">
+      <h2>Playback test</h2>
+      <div class="grid">
+        <div>
+          <label for="lib">Library</label>
+          <select id="lib" disabled title="Choose the library that holds your recordings"></select>
+        </div>
+        <div>
+          <label for="item">Recording</label>
+          <select id="item" disabled title="Choose a recording to test"></select>
+        </div>
+      </div>
+      <label for="mode" style="margin-top:10px">Stream mode</label>
+      <select id="mode" title="How Plex should prepare the stream for the iPad">
+        <option value="1">A — Keep video if possible, re-encode audio (lightest on the Mac mini)</option>
+        <option value="0">B — Full transcode, video and audio</option>
+      </select>
+      <div class="row">
+        <button class="primary" id="playBtn" disabled title="Ask Plex how it will stream this recording, then play it">Play test</button>
+        <button id="stopBtn" disabled title="Stop playback and end the stream on the Mac mini">Stop</button>
+        <button class="ok" id="syncOk" disabled title="Mark that audio and video stayed in sync">In sync ✓</button>
+        <button class="bad" id="syncBad" disabled title="Mark that audio and video drifted apart">Out of sync ✗</button>
+      </div>
+      <video id="video" controls playsinline></video>
+      <p class="hint">Watch for at least 15–20 minutes and skip around a few times; Plex DVR drift often shows up later in a recording or after a seek. Then tap In sync or Out of sync. Try both stream modes.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+const VERSION = "v0.1";
+document.getElementById("ver").textContent = VERSION;
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+
+let clientId = store.get("plexTestClientId");
+if (!clientId) { clientId = "plextest-" + crypto.randomUUID(); store.set("plexTestClientId", clientId); }
+
+const TESTS = [
+  ["token",   "Token saved"],
+  ["account", "plex.tv accepts the token"],
+  ["server",  "Mac mini server found on the account"],
+  ["connect", "iPad reaches the server on the home network"],
+  ["libs",    "Libraries listed"],
+  ["items",   "Recordings listed"],
+  ["decide",  "Plex streaming decision"],
+  ["play",    "Video plays on this iPad"],
+  ["sync",    "Audio and video in sync (your judgement)"]
+];
+function drawTests() {
+  $("tests").innerHTML = TESTS.map(([id, name]) =>
+    `<li id="t-${id}"><span class="pill">WAIT</span><div><div class="tname">${name}</div><div class="tmsg"></div></div></li>`).join("");
+}
+function mark(id, state, msg) {
+  const li = $("t-" + id); if (!li) return;
+  const pill = li.querySelector(".pill");
+  pill.className = "pill " + (state === "pass" ? "pass" : state === "fail" ? "fail" : state === "run" ? "run" : "");
+  pill.textContent = state === "pass" ? "PASS" : state === "fail" ? "FAIL" : state === "run" ? "…" : "WAIT";
+  li.querySelector(".tmsg").textContent = msg || "";
+}
+
+const state = { token: null, base: null, sessionId: null };
+
+function plexParams(extra) {
+  const p = new URLSearchParams({
+    "X-Plex-Token": state.token,
+    "X-Plex-Client-Identifier": clientId,
+    "X-Plex-Product": "Plex Connection Test",
+    "X-Plex-Version": VERSION,
+    "X-Plex-Platform": "Safari",
+    "X-Plex-Device": "iPad",
+    ...(extra || {})
+  });
+  return p.toString();
+}
+async function getJSON(url, timeoutMs = 8000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { headers: { Accept: "application/json" }, signal: ctl.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+async function runAll() {
+  drawTests();
+  $("lib").disabled = $("item").disabled = $("playBtn").disabled = true;
+  state.token = store.get("plexTestToken");
+  if (!state.token) { mark("token", "fail", "Paste your token and tap Save & run tests."); return; }
+  mark("token", "pass", "Stored on this device only.");
+
+  // 2. Account
+  mark("account", "run");
+  try {
+    const u = await getJSON("https://plex.tv/api/v2/user?" + plexParams());
+    mark("account", "pass", "Signed in as " + (u.username || u.title || "your account") + ".");
+  } catch (e) { mark("account", "fail", "plex.tv rejected the token or is unreachable (" + e.message + ")."); return; }
+
+  // 3. Server
+  mark("server", "run");
+  let server;
+  try {
+    const res = await getJSON("https://clients.plex.tv/api/v2/resources?" + plexParams({ includeHttps: 1, includeRelay: 0 }));
+    const servers = res.filter(r => (r.provides || "").includes("server") && r.owned);
+    const ip = $("ip").value.trim();
+    server = servers.find(s => (s.connections || []).some(c => c.address === ip)) || servers[0];
+    if (!server) throw new Error("no server owned by this account");
+    mark("server", "pass", server.name + " (Plex Media Server " + (server.productVersion || "?") + ")");
+  } catch (e) { mark("server", "fail", e.message); return; }
+
+  // 4. Connect — page is https, so use the secure plex.direct address; fall back to plain http only if the page is http.
+  mark("connect", "run");
+  const ip = $("ip").value.trim();
+  const conns = (server.connections || []).filter(c => c.local && !c.relay);
+  const candidates = [];
+  conns.filter(c => c.address === ip && c.protocol === "https").forEach(c => candidates.push(c.uri));
+  conns.filter(c => c.address !== ip && c.protocol === "https").forEach(c => candidates.push(c.uri));
+  if (location.protocol === "http:") candidates.push(`http://${ip}:32400`);
+  let lastErr = "no local connection listed";
+  for (const uri of candidates) {
+    try {
+      const id = await getJSON(uri + "/identity?" + plexParams(), 5000);
+      if (id) { state.base = uri; break; }
+    } catch (e) { lastErr = e.message; }
+  }
+  if (!state.base) {
+    mark("connect", "fail", "Could not reach the Mac mini (" + lastErr + "). Check the iPad is on home Wi-Fi, and that the router isn't blocking *.plex.direct names (DNS rebinding protection).");
+    return;
+  }
+  mark("connect", "pass", "Secure local address: " + state.base.replace(/^https?:\/\//, "").split(".")[0] + ".…plex.direct");
+
+  // 5. Libraries
+  mark("libs", "run");
+  try {
+    const d = await getJSON(state.base + "/library/sections?" + plexParams());
+    const libs = (d.MediaContainer.Directory || []).filter(l => l.type === "show" || l.type === "movie");
+    if (!libs.length) throw new Error("no TV or movie libraries");
+    $("lib").innerHTML = libs.map(l => `<option value="${l.key}">${escapeHtml(l.title)}</option>`).join("");
+    const guess = libs.find(l => /record|dvr|live/i.test(l.title));
+    if (guess) $("lib").value = guess.key;
+    $("lib").disabled = false;
+    mark("libs", "pass", libs.length + " libraries: " + libs.map(l => l.title).join(", "));
+    await loadItems();
+  } catch (e) { mark("libs", "fail", e.message); }
+}
+
+async function loadItems() {
+  mark("items", "run");
+  $("item").disabled = $("playBtn").disabled = true;
+  try {
+    const d = await getJSON(state.base + `/library/sections/${$("lib").value}/all?` +
+      plexParams({ type: 4, sort: "addedAt:desc", "X-Plex-Container-Start": 0, "X-Plex-Container-Size": 50 }));
+    let items = d.MediaContainer.Metadata || [];
+    if (!items.length) {
+      const m = await getJSON(state.base + `/library/sections/${$("lib").value}/all?` +
+        plexParams({ sort: "addedAt:desc", "X-Plex-Container-Start": 0, "X-Plex-Container-Size": 50 }));
+      items = m.MediaContainer.Metadata || [];
+    }
+    if (!items.length) throw new Error("library is empty");
+    $("item").innerHTML = items.map(i => {
+      const media = (i.Media && i.Media[0]) || {};
+      const label = (i.grandparentTitle ? i.grandparentTitle + " — " : "") + i.title +
+        (media.container ? `  [${media.container}, ${media.videoCodec || "?"}/${media.audioCodec || "?"}]` : "");
+      return `<option value="${i.ratingKey}">${escapeHtml(label)}</option>`;
+    }).join("");
+    $("item").disabled = $("playBtn").disabled = false;
+    mark("items", "pass", items.length + " newest items loaded. Pick one below.");
+  } catch (e) { mark("items", "fail", e.message); }
+}
+
+function transcodeParams() {
+  state.sessionId = state.sessionId || crypto.randomUUID();
+  return plexParams({
+    hasMDE: 1, path: "/library/metadata/" + $("item").value, mediaIndex: 0, partIndex: 0,
+    protocol: "hls", fastSeek: 1, directPlay: 0, directStream: $("mode").value, directStreamAudio: 0,
+    videoQuality: 100, videoResolution: "1920x1080", maxVideoBitrate: 20000,
+    subtitles: "none", session: state.sessionId, "X-Plex-Session-Identifier": state.sessionId
+  });
+}
+
+async function play() {
+  await stop(true);
+  mark("decide", "run"); mark("play", "wait"); mark("sync", "wait");
+  try {
+    const d = await getJSON(state.base + "/video/:/transcode/universal/decision?" + transcodeParams());
+    const mc = d.MediaContainer || {};
+    const part = mc.Metadata && mc.Metadata[0] && mc.Metadata[0].Media && mc.Metadata[0].Media[0] && mc.Metadata[0].Media[0].Part && mc.Metadata[0].Media[0].Part[0];
+    const streams = (part && part.Stream) || [];
+    const v = streams.find(s => s.streamType === 1), a = streams.find(s => s.streamType === 2);
+    const txt = `Video: ${v ? (v.decision || "?") + " (" + (v.codec || "?") + ")" : "?"} · Audio: ${a ? (a.decision || "?") + " (" + (a.codec || "?") + ")" : "?"}` +
+      (mc.generalDecisionText ? " · " + mc.generalDecisionText : "");
+    mark("decide", "pass", txt);
+  } catch (e) { mark("decide", "fail", "Decision request failed (" + e.message + "); trying playback anyway."); }
+
+  mark("play", "run", "Starting stream…");
+  const v = $("video");
+  const url = state.base + "/video/:/transcode/universal/start.m3u8?" + transcodeParams();
+  let started = false;
+  const timer = setTimeout(() => { if (!started) mark("play", "fail", "No video after 30 s. Safari may not support this stream, or the Mac mini is still preparing it."); }, 30000);
+  v.onplaying = () => {
+    const t0 = v.currentTime;
+    setTimeout(() => {
+      if (v.currentTime > t0 + 2) { started = true; clearTimeout(timer);
+        mark("play", "pass", "Playing (" + v.videoWidth + "×" + v.videoHeight + "). Now judge the sync.");
+        $("syncOk").disabled = $("syncBad").disabled = false; mark("sync", "run", "Watching…"); }
+    }, 4000);
+  };
+  v.onerror = () => { clearTimeout(timer); mark("play", "fail", "Safari couldn't play the stream (error " + (v.error ? v.error.code : "?") + ")."); };
+  v.src = url;
+  v.play().catch(() => mark("play", "run", "Tap ▶ on the video to start (iPad needs a tap)."));
+  $("stopBtn").disabled = false;
+}
+
+async function stop(quiet) {
+  const v = $("video");
+  v.pause(); v.removeAttribute("src"); v.load();
+  if (state.sessionId && state.base) {
+    try { await fetch(state.base + "/video/:/transcode/universal/stop?" + plexParams({ session: state.sessionId })); } catch (e) {}
+  }
+  state.sessionId = null;
+  $("stopBtn").disabled = true;
+  if (!quiet) { $("syncOk").disabled = $("syncBad").disabled = true; }
+}
+
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+const modeName = () => $("mode").value === "1" ? "mode A" : "mode B";
+
+$("saveBtn").onclick = () => {
+  const t = $("token").value.trim();
+  if (t) { store.set("plexTestToken", t); $("token").value = ""; }
+  runAll();
+};
+$("copyBtn").onclick = async () => {
+  const t = store.get("plexTestToken");
+  if (!t) { alert("No token saved."); return; }
+  try { await navigator.clipboard.writeText(t); $("copyBtn").textContent = "Copied ✓"; setTimeout(() => $("copyBtn").textContent = "Copy token", 1500); }
+  catch (e) { alert("Couldn't copy on this device."); }
+};
+$("removeBtn").onclick = () => {
+  if (!store.get("plexTestToken")) { alert("No token saved."); return; }
+  if (confirm("Remove the saved Plex token from this device?")) { stop(); store.del("plexTestToken"); state.base = null; drawTests(); mark("token", "fail", "Token removed."); }
+};
+$("rerunBtn").onclick = runAll;
+$("lib").onchange = loadItems;
+$("playBtn").onclick = play;
+$("stopBtn").onclick = () => stop();
+$("syncOk").onclick = () => mark("sync", "pass", "You marked " + modeName() + " as in sync.");
+$("syncBad").onclick = () => mark("sync", "fail", "You marked " + modeName() + " as out of sync.");
+window.addEventListener("pagehide", () => { if (state.sessionId) stop(true); });
+
+runAll();
+</script>
+</body>
+</html>
