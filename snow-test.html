@@ -81,11 +81,11 @@ td.s{font-weight:800}td.z{color:var(--soft)}
 </main>
 <div class="hint" id="hint"></div>
 <script>
-/* Sandbox Snow Test v0.01 - before Whether (or not) gets a snow mode. Proves, in the browser:
+/* Sandbox Snow Test v0.02 - before Whether (or not) gets a snow mode. Proves, in the browser:
    Environment Canada's city feed opens and is fresh, snow words and cm can be read from it, the EC model gives cm per day,
    EC radar can be asked what is falling at one point, the Tempest reading is there, and the snow mode rules decide correctly.
    The city feed is Environment Canada's "experimental" collection, so it must never be the only source. */
-const VERSION='Snow Test v0.01';
+const VERSION='Snow Test v0.02';
 const API='https://api.weather.gc.ca/collections/citypageweather-realtime/items/', GEO='https://geo.weather.gc.ca/geomet', OM='https://api.open-meteo.com/v1/forecast', REST='https://swd.weatherflow.com/swd/rest';
 const LOC=[49.25,-123.1];   // generic Vancouver test point, not the station
 const CITY='bc-74', SNOWY=['bc-86','bc-79','yt-16','ab-50','ab-52','nt-24','sk-40','mb-38','on-100','on-118','qc-147','qc-133','nl-24','nu-21'];
@@ -142,7 +142,7 @@ const T=[['h','Environment Canada, Vancouver'],
  ['h','Snow amounts'],
  ['mdl','Snow in cm, 10 days','EC model through Open-Meteo'],['word','Snow wording','Read from a Canadian city with snow now'],['cm','Snow in cm from EC’s own forecast','Read from the same kind of city'],
  ['h','At home'],
- ['rad','Radar at one point','Asks EC radar what is falling'],['tp','Your Tempest reading','Temperature, and whether it feels drops'],
+ ['rad','Radar over Vancouver','Asks EC radar what is falling'],['radw','Radar names rain or snow','Asked where something is falling now'],['tp','Your Tempest reading','Temperature, and whether it feels drops'],
  ['h','Snow mode'],['rules','All rules decide correctly',CASES.length+' made-up weather cases']];
 let res={}, raw={}, D={}, run=0; const NT=T.filter(t=>t[0]!=='h').length;
 function build(){ $('tests').innerHTML='<div class="sum" id="sum">Testing…</div>'+T.map(([id,b,s])=>id==='h'?`<h2>${b}</h2>`:`<div class="t" id="t-${id}"><span class="dot">…</span><div><b>${b}</b><span>${s}</span></div></div>`).join('') }
@@ -197,15 +197,37 @@ async function model(la,lo){ const j=await get(`${OM}?latitude=${la}&longitude=$
 async function ecModel(r){ try{ const d=await model(...LOC); if(r!==run) return; const ok=d.filter(x=>x.cm!=null); D.van=d; table();
     const s=ok.filter(x=>x.cm>0); ok.length>=5?mark(r,'mdl',true,`${ok.length} of 10 days have an amount. `+(s.length?`Vancouver total ${s.reduce((a,x)=>a+x.cm,0).toFixed(1)} cm`:'None for Vancouver')):mark(r,'mdl',false,`Only ${ok.length} of 10 days have an amount`) }
   catch(e){ mark(r,'mdl',false,'Could not open: '+e.message) } }
-async function radar(r){ const [a,o]=LOC, u=`${GEO}?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=Radar_1km_SfcPrecipType&query_layers=Radar_1km_SfcPrecipType&styles=&crs=EPSG:4326&bbox=${a-.05},${o-.05},${a+.05},${o+.05}&width=11&height=11&i=5&j=5&info_format=application/json`;
-  try{ const j=await get(u); if(r!==run) return; if(!Array.isArray(j.features)) throw new Error('unexpected answer');
-    const p=j.features[0]&&j.features[0].properties; raw.radar=p||'no features';
-    if(!p){ D.radar='none'; return mark(r,'rad',true,'Answered: nothing falling at the test point') }
-    const words=Object.entries(p).filter(([k,x])=>typeof x==='string'&&!/time|date|layer|title|url/i.test(k)).map(([,x])=>x).join(' '), k=kind(words), val=p.value??p.pixel_value??null;
-    if(k!=='none'){ D.radar=k; mark(r,'rad',true,'Answered: '+k+' falling at the test point') }
-    else if(val===null||+val===0||/nodata|none|no echo|undetect/i.test(words)){ D.radar='none'; mark(r,'rad',true,'Answered: nothing falling at the test point') }
-    else mark(r,'rad',false,'Answered, but the type is not readable yet. Use Copy results') }
-  catch(e){ mark(r,'rad',false,'Could not ask: '+e.message) } }
+/* Radar is asked two ways at the same spot: GetFeatureInfo (words or a number) and the radar picture itself (a clear pixel = nothing falling).
+   v0.02: where nothing falls the first answer has no "features" list, so the picture decides; and a second light asks at a spot in Canada that is wet now */
+const RL='Radar_1km_SfcPrecipType';
+const wms=(q,b,w,h)=>`${GEO}?service=WMS&version=1.3.0&request=${q}&layers=${RL}&styles=&crs=EPSG:4326&bbox=${b.join(',')}&width=${w}&height=${h}`;
+const ask=(b,w,h,i,j)=>get(wms('GetFeatureInfo',b,w,h)+`&query_layers=${RL}&i=${i}&j=${j}&info_format=application/json`);
+async function pic(b,w,h){ const c=new AbortController(), t=setTimeout(()=>c.abort(),20000);
+  try{ const a=await fetch(wms('GetMap',b,w,h)+'&format=image/png&transparent=true',{cache:'no-store',signal:c.signal}); if(!a.ok||!/image/.test(a.headers.get('content-type')||'')) throw new Error('no radar picture');
+    const m=await createImageBitmap(await a.blob()), k=document.createElement('canvas'); k.width=w; k.height=h; const x=k.getContext('2d',{willReadFrequently:true}); x.drawImage(m,0,0); return x.getImageData(0,0,w,h).data }
+  finally{ clearTimeout(t) } }
+/* the type named anywhere in the answer, leaving out layer names, titles and times */
+function radKind(j){ const w=[]; (function walk(x,k){ if(x==null) return; if(typeof x==='object'){ for(const q in x) walk(x[q],q); return }
+    if(typeof x==='string'&&!/^(type|id|name|layer|layers|title|time|date|datetime|url|href|crs|units?)$/i.test(k)&&!/title|layer|time|_fr$|^fr$/i.test(k)) w.push(x.toLowerCase()) })(j,'');
+  const s=w.join(' | '); return /freez|pellet/.test(s)?'ice':/snow|mix/.test(s)?'snow':/rain|drizzle/.test(s)?'rain':null }
+const short=j=>{ try{ return JSON.stringify(j).slice(0,220) }catch(e){ return '?' } };
+async function radar(r){ const [a,o]=LOC, b=[a-.05,o-.05,a+.05,o+.05];
+  const [A,P]=await Promise.all([ask(b,11,11,5,5).then(j=>({j}),e=>({e})),pic(b,11,11).then(d=>({d}),e=>({e}))]); if(r!==run) return;
+  raw.radar=A.j!==undefined?A.j:'error: '+A.e.message; const k=A.j&&radKind(A.j), clear=P.d?P.d[(5*11+5)*4+3]<20:null;
+  if(k&&clear!==true){ D.radar=k; mark(r,'rad',true,'Answered: '+k+' falling there') }
+  else if(clear===true){ D.radar='none'; mark(r,'rad',true,'Radar picture is clear there: nothing falling') }
+  else mark(r,'rad',false,A.e&&P.e?'Could not ask: '+A.e.message:'Not readable: '+(A.j!==undefined?short(A.j):A.e.message)) }
+async function radarWet(r){ const b=[43,-135,59,-55], w=800, h=160;
+  try{ const d=await pic(b,w,h); if(r!==run) return; const A=(x,y)=>d[(y*w+x)*4+3], seen=new Map(); let wet=0;
+    for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){ const q=(y*w+x)*4; if(d[q+3]<200) continue; wet++;
+      let solid=true; for(let e=-1;e<2&&solid;e++) for(let f=-1;f<2;f++){ const z=((y+e)*w+x+f)*4; if(d[z]!==d[q]||d[z+1]!==d[q+1]||d[z+2]!==d[q+2]||d[z+3]!==d[q+3]){ solid=false; break } }
+      const c=d[q]+','+d[q+1]+','+d[q+2]; if(solid&&!seen.has(c)) seen.set(c,[x,y]) }   // one solid spot for each colour on the picture
+    if(!seen.size) return mark(r,'radw',false,wet?'Only tiny echoes on radar now. Try again later':'Nothing falling anywhere on radar now. Try again later');
+    const got=await Promise.all([...seen].slice(0,6).map(([c,[x,y]])=>ask(b,w,h,x,y).then(j=>({c,k:radKind(j),j}),e=>({c,e:e.message})))); if(r!==run) return;
+    raw.wet=got.map(g=>g.c+' = '+(g.j!==undefined?short(g.j):g.e));
+    const ks=[...new Set(got.map(g=>g.k).filter(Boolean))];
+    ks.length?mark(r,'radw',true,'It names: '+ks.join(', ')+` (${got.filter(g=>g.k).length} of ${got.length} spots read)`):mark(r,'radw',false,'Not readable: '+(got[0].j!==undefined?short(got[0].j):got[0].e)) }
+  catch(e){ mark(r,'radw',false,'Could not ask: '+(e.message||'blocked or offline')) } }
 async function tempest(r){ let tok=''; try{ tok=localStorage.getItem('sandboxToken')||localStorage.getItem('tempestToken')||'' }catch(e){}
   if(!tok) return mark(r,'tp',false,'No token here. Open this test from Sandbox’s Settings');
   const g=async(p,q)=>{ const j=await get(REST+p+'?'+new URLSearchParams({...q,token:tok})); return j };
@@ -228,11 +250,11 @@ function table(){ const a=D.van||[], b=D.demo&&D.demo.d||[], n=x=>!x||x.cm==null
 function rules(r){ let bad=0; $('sc').innerHTML=CASES.map(([n,i,want])=>{ const got=snowMode(i).m, ok=got===want; if(!ok) bad++; return `<div class="t ${ok?'pass':'fail'}"><span class="dot">${ok?'PASS':'FAIL'}</span><div><b>${esc(n)}</b><span>${WORD[got]}${ok?'':', expected '+WORD[want]}</span></div></div>` }).join('');
   mark(r,'rules',!bad,bad?bad+' of '+CASES.length+' wrong':CASES.length+' of '+CASES.length+' correct') }
 async function go(){ const r=++run; res={}; raw={}; D={}; build(); $('fc').innerHTML='<p class="note">Loading…</p>'; $('verd').innerHTML='<div><b>Checking…</b><span>Asking Environment Canada, radar and your station</span></div>'; $('facts').innerHTML='';
-  rules(r); const demo=ecSnow(r), mdl=ecModel(r);
+  rules(r); const demo=ecSnow(r), mdl=ecModel(r); radarWet(r);
   await Promise.all([ecCity(r),radar(r),tempest(r)]); if(r===run) verdict();
   await Promise.all([demo,mdl]); if(r===run&&!(D.van||(D.demo&&D.demo.d))) $('fc').innerHTML='<p class="note">No snow forecast received.</p>' }
 $('again').onclick=go;
-$('copy').onclick=async()=>{ const b=$('copy'), x=VERSION+' · '+new Date().toLocaleString()+'\n'+T.filter(t=>t[0]!=='h').map(([id,n])=>`${res[id]?res[id].ok?'PASS':'FAIL':'....'}  ${n}: ${res[id]?res[id].msg:'still testing'}`).join('\n')+(D.v?`\nVerdict: ${WORD[D.v.m]} (${D.v.why})`:'')+'\nRaw: '+JSON.stringify(raw).slice(0,1500);
+$('copy').onclick=async()=>{ const b=$('copy'), x=VERSION+' · '+new Date().toLocaleString()+'\n'+T.filter(t=>t[0]!=='h').map(([id,n])=>`${res[id]?res[id].ok?'PASS':'FAIL':'....'}  ${n}: ${res[id]?res[id].msg:'still testing'}`).join('\n')+(D.v?`\nVerdict: ${WORD[D.v.m]} (${D.v.why})`:'')+'\nRaw: '+JSON.stringify(raw).slice(0,4000);
   let ok=false; try{ await navigator.clipboard.writeText(x); ok=true }catch(e){ const a=document.createElement('textarea'); a.value=x; a.style.cssText='position:fixed;opacity:0'; document.body.append(a); a.select(); try{ ok=document.execCommand('copy') }catch(_){} a.remove() }
   b.textContent=ok?'Copied':'Copy failed'; setTimeout(()=>b.textContent='Copy results',1800) };
 const hint=$('hint');

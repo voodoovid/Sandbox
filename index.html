@@ -903,7 +903,7 @@
 <script>
 (() => {
   "use strict";
-  const VERSION = "v0.97";
+  const VERSION = "v0.98";
   // minutes -> hours and minutes (e.g. 190 -> "3 h 10 min"); html=true wraps units in <small>
   function hm(total, html) {
     const t = Math.max(0, Math.round(total)), h = Math.floor(t / 60), m = t % 60;
@@ -1003,7 +1003,7 @@
   $("gear").addEventListener("click", openSettings);
   // v0.97: the snow test opens above Settings; it runs when opened and stops when closed
   { const sn = $("dlgSnow"), fr = $("snowFrame");
-    $("openSnow").addEventListener("click", () => { fr.src = "snow-test.html"; if (!sn.open) sn.showModal(); });
+    $("openSnow").addEventListener("click", () => { fr.src = "snow-test.html?v=" + VERSION; if (!sn.open) sn.showModal(); });
     $("snowClose").addEventListener("click", () => sn.close());
     sn.addEventListener("click", (e) => { if (e.target === sn) sn.close(); });
     sn.addEventListener("close", () => { fr.src = "about:blank"; }); }
