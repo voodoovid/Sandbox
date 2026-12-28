@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<title>Snow Test</title>
+<link rel="preconnect" href="https://api.weather.gc.ca" crossorigin>
+<link rel="preconnect" href="https://geo.weather.gc.ca" crossorigin>
+<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+<style>
+:root{--y:#f4b942;--ok:#3ecf8e;--bad:#ff5d6c;--wait:#8aa0bf;--card:rgba(10,18,34,.92);--line:rgba(255,255,255,.16);--soft:#c9dcf5;--head:#bfe3ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#07101f;color:#fff;font:600 15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 16px);gap:12px}
+button{font:inherit;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:10px;flex:none}
+header img{width:34px;height:34px;border-radius:9px}
+h1{font-size:24px;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
+h1 i{font-style:normal;color:var(--y)}
+.sp{flex:1}
+.ver{font-size:13px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid var(--line);white-space:nowrap}
+.pill{min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);font-weight:800;font-size:14px;white-space:nowrap}
+.pill.main{background:var(--y);color:#07101f;border-color:var(--y)}
+.embed header img,.embed h1{display:none}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:12px}
+.col{min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;flex:none}
+h2{font-size:12px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:var(--head)}
+.tests{gap:6px;display:flex;flex-direction:column}
+.tests h2{margin:8px 4px 0}.tests h2:first-child{margin-top:0}
+.t{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.dot{flex:none;width:42px;height:22px;border-radius:999px;font-size:11px;font-weight:800;display:grid;place-items:center;background:var(--wait);color:#07101f}
+.pass>.dot{background:var(--ok)}.fail>.dot{background:var(--bad)}
+.t b{display:block;font-size:15px}
+.t span:not(.dot){display:block;font-size:13px;color:var(--soft);margin-top:2px;overflow-wrap:anywhere}
+.sum{padding:12px;border-radius:14px;text-align:center;font-weight:800;font-size:17px;background:rgba(255,255,255,.08)}
+.sum.pass{background:rgba(62,207,142,.2);color:var(--ok)}.sum.fail{background:rgba(255,93,108,.2);color:#ff8f9a}
+.verd{display:flex;align-items:center;gap:14px;margin-top:8px}
+.verd svg{width:58px;height:58px;flex:none}
+.verd b{display:block;font-size:26px;font-weight:800;line-height:1.15}
+.verd span{display:block;font-size:14.5px;color:var(--soft);margin-top:3px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.facts div{border:1px solid var(--line);border-radius:14px;padding:8px 10px;background:rgba(255,255,255,.05)}
+.facts small{display:block;font-size:12px;color:var(--head)}
+.facts b{font-size:16px}.facts .st{color:var(--y)}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line);font-size:15px}
+th{font-size:12.5px;color:var(--head);font-weight:700}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+td.s{font-weight:800}td.z{color:var(--soft)}
+.note{font-size:13px;color:var(--soft);margin-top:8px}
+.sc{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.hint{position:fixed;z-index:999;pointer-events:none;padding:6px 10px;border-radius:10px;font-size:13px;background:rgba(10,18,34,.97);border:1px solid var(--line);opacity:0;transition:opacity .15s;max-width:240px}
+@media (max-width:760px){
+  html,body{height:auto}main{display:block}.col{overflow:visible;margin-bottom:12px}
+  .facts{grid-template-columns:1fr 1fr}.sc{grid-template-columns:1fr}
+  header{flex-wrap:wrap}h1{font-size:21px}
+}
+</style>
+</head>
+<body>
+<header>
+  <img src="apple-touch-icon.png" alt="">
+  <h1>Snow <i>Test</i></h1>
+  <span class="ver" id="ver"></span>
+  <span class="sp"></span>
+  <button class="pill" id="again" type="button" data-hint="Run every test again">Run again</button>
+  <button class="pill main" id="copy" type="button" data-hint="Copy the results to paste into the chat (no token, no station location)">Copy results</button>
+</header>
+<main>
+  <section class="col"><div class="card tests" id="tests"></div></section>
+  <section class="col">
+    <div class="card"><h2>Snow mode at home right now</h2><div class="verd" id="verd"></div><div class="facts" id="facts"></div></div>
+    <div class="card"><h2>Snow forecast, Environment Canada model</h2><div id="fc"></div></div>
+    <div class="card"><h2>Snow mode rules, tried on made-up weather</h2><div class="sc" id="sc"></div></div>
+  </section>
+</main>
+<div class="hint" id="hint"></div>
+<script>
+/* Sandbox Snow Test v0.01 - before Whether (or not) gets a snow mode. Proves, in the browser:
+   Environment Canada's city feed opens and is fresh, snow words and cm can be read from it, the EC model gives cm per day,
+   EC radar can be asked what is falling at one point, the Tempest reading is there, and the snow mode rules decide correctly.
+   The city feed is Environment Canada's "experimental" collection, so it must never be the only source. */
+const VERSION='Snow Test v0.01';
+const API='https://api.weather.gc.ca/collections/citypageweather-realtime/items/', GEO='https://geo.weather.gc.ca/geomet', OM='https://api.open-meteo.com/v1/forecast', REST='https://swd.weatherflow.com/swd/rest';
+const LOC=[49.25,-123.1];   // generic Vancouver test point, not the station
+const CITY='bc-74', SNOWY=['bc-86','bc-79','yt-16','ab-50','ab-52','nt-24','sk-40','mb-38','on-100','on-118','qc-147','qc-133','nl-24','nu-21'];
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if(self!==top) document.body.classList.add('embed');
+$('ver').textContent=VERSION;
+
+/* ---------- reading Environment Canada ---------- */
+/* values come wrapped as {en,fr} and/or {value,units}: unwrap to the plain English value */
+const v=x=>{ for(let i=0;i<5&&x&&typeof x==='object'&&!Array.isArray(x);i++) x='en' in x?x.en:'value' in x?x.value:null; return x??null };
+const num=x=>{ const n=v(x); return n===null||n===''||isNaN(+n)?null:+n };
+/* what a wording means: snow (alone or mixed), ice (freezing rain/drizzle, ice pellets), rain, or none. Blowing or drifting snow is not falling */
+function kind(txt){ const s=String(txt||'').toLowerCase().replace(/(blowing|drifting) snow/g,'');
+  if(/freezing (rain|drizzle)|ice pellets/.test(s)) return 'ice';
+  if(/snow|flurr/.test(s)) return 'snow';
+  if(/rain|drizzle|shower|precipitation|thunderstorm|hail/.test(s)) return 'rain';
+  return 'none' }
+/* "Snow. Amount 2 to 4 cm." -> {lo:2,hi:4}; amounts in more than one sentence are added */
+function cmOf(txt){ let lo=0,hi=0,n=0;
+  for(const s of String(txt||'').split(/\.(?:\s|$)/)){ if(!/snow|flurr|amount|accumul/i.test(s)) continue;
+    for(const m of s.matchAll(/(?:(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*)?(\d+(?:\.\d+)?)\s*(?:cm|centimetres?)\b/gi)){ hi+=+m[2]; lo+=+(m[1]??m[2]); n++ } }
+  return n?{lo,hi}:null }
+const cmTxt=c=>c.lo===c.hi?c.hi+' cm':c.lo+' to '+c.hi+' cm';
+
+/* ---------- the snow mode rules (these go into Whether (or not) once green) ----------
+   i: {ec: EC's current wording, radar: 'snow'|'rain'|'ice'|'none'|null, t: station °C (else EC's), wet: station feels rain drops, soon: snow in EC's next 24 h} */
+function snowMode(i){
+  const k=kind(i.ec), falling=k==='rain'||i.radar==='rain', t=i.t;
+  if(k==='ice'||i.radar==='ice') return {m:'ice',why:'Freezing rain or ice pellets reported'};
+  if(t!=null&&t>3) return i.soon?{m:'soon',why:'Snow is in the next 24 hours, but it is too warm for it now'}:{m:'off',why:'Too warm for snow'};
+  if(i.wet&&(t==null||t>1)) return {m:'off',why:'Your station feels raindrops and it is above 1°'};
+  if(k==='snow') return {m:'on',why:'Environment Canada reports snow'};
+  if(i.radar==='snow') return {m:'on',why:'Radar shows snow over the test point'};
+  if(falling&&!i.wet&&t!=null&&t<=1) return {m:'on',why:'Something is falling, it is 1° or colder, and your station feels no drops'};
+  return i.soon?{m:'soon',why:'Snow is in the next 24 hours'}:{m:'off',why:'No snow now or in the next 24 hours'} }
+const CASES=[
+ ['Airport says light snow, 0°',{ec:'Light Snow',radar:null,t:0,wet:false},'on'],
+ ['Airport rain, ridge 0.5°, station feels nothing',{ec:'Light Rain',radar:'rain',t:.5,wet:false},'on'],
+ ['Radar shows snow, airport says cloudy, 1°',{ec:'Cloudy',radar:'snow',t:1,wet:false},'on'],
+ ['Rain and snow mixed, 1°',{ec:'Rain and Snow',radar:'rain',t:1,wet:true},'on'],
+ ['Ordinary rain at 7°',{ec:'Rain',radar:'rain',t:7,wet:true},'off'],
+ ['Rain nearby, 4°, station dry',{ec:'Light Rain',radar:'rain',t:4,wet:false},'off'],
+ ['“Snow” at 8° (the old downtown bug)',{ec:'Light Snow',radar:null,t:8,wet:false},'off'],
+ ['Station feels rain at 2°, airport says snow',{ec:'Light Snow',radar:'rain',t:2,wet:true},'off'],
+ ['Clear, −3°, nothing falling',{ec:'Clear',radar:'none',t:-3,wet:false},'off'],
+ ['Only drifting snow on the ground, −5°',{ec:'Drifting Snow',radar:'none',t:-5,wet:false},'off'],
+ ['Dry now, snow tonight',{ec:'Cloudy',radar:'none',t:2,wet:false,soon:true},'soon'],
+ ['Freezing rain, −1°',{ec:'Light Freezing Rain',radar:'rain',t:-1,wet:true},'ice']];
+const WORD={on:'Snow mode ON',soon:'Snow coming',off:'Snow mode OFF',ice:'Ice, not snow'};
+
+/* ---------- test lights ---------- */
+const T=[['h','Environment Canada, Vancouver'],
+ ['now','Current conditions','City feed opens inside the app'],['fresh','Reading is fresh','Less than 2 hours old'],['hr','Next 24 hours','Rain or snow wording for each hour'],['day','Day by day forecast','Wording for each day and night'],
+ ['h','Snow amounts'],
+ ['mdl','Snow in cm, 10 days','EC model through Open-Meteo'],['word','Snow wording','Read from a Canadian city with snow now'],['cm','Snow in cm from EC’s own forecast','Read from the same kind of city'],
+ ['h','At home'],
+ ['rad','Radar at one point','Asks EC radar what is falling'],['tp','Your Tempest reading','Temperature, and whether it feels drops'],
+ ['h','Snow mode'],['rules','All rules decide correctly',CASES.length+' made-up weather cases']];
+let res={}, raw={}, D={}, run=0; const NT=T.filter(t=>t[0]!=='h').length;
+function build(){ $('tests').innerHTML='<div class="sum" id="sum">Testing…</div>'+T.map(([id,b,s])=>id==='h'?`<h2>${b}</h2>`:`<div class="t" id="t-${id}"><span class="dot">…</span><div><b>${b}</b><span>${s}</span></div></div>`).join('') }
+function mark(r,id,ok,msg){ if(r!==run) return; res[id]={ok,msg}; const e=$('t-'+id); e.className='t '+(ok?'pass':'fail'); e.querySelector('.dot').textContent=ok?'PASS':'FAIL'; e.querySelector(':scope>div span').textContent=msg;
+  const n=Object.keys(res).length, bad=Object.values(res).filter(x=>!x.ok).length, s=$('sum');
+  s.className='sum'+(n<NT?'':bad?' fail':' pass'); s.textContent=n<NT?`Testing… ${n} of ${NT}`:bad?`${bad} of ${NT} failed`:`All ${NT} tests passed` }
+async function get(u){ const c=new AbortController(), t=setTimeout(()=>c.abort(),20000);
+  try{ const r=await fetch(u,{cache:'no-store',signal:c.signal}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json() }
+  catch(e){ throw new Error(e.name==='AbortError'?'no answer in 20 s':/^HTTP/.test(e.message)?e.message:'blocked or offline') } finally{ clearTimeout(t) } }
+const ago=m=>m<60?Math.round(m)+' min ago':(m/60).toFixed(1)+' h ago', hr=t=>new Date(t).toLocaleTimeString([],{hour:'numeric'});
+
+const periods=p=>(p.forecastGroup&&p.forecastGroup.forecasts)||[], hours=p=>(p.hourlyForecastGroup&&p.hourlyForecastGroup.hourlyForecasts)||[];
+const pName=f=>v(f.period&&f.period.textForecastName)||v(f.period)||'';
+const pText=f=>v(f.textSummary)||v(f.cloudPrecip)||'';
+const cityName=j=>v(j.properties.name)||v(j.properties.currentConditions&&j.properties.currentConditions.station)||j.id;
+
+async function ecCity(r){
+  let p; try{ const j=await get(API+CITY+'?f=json'); if(r!==run) return; p=j.properties; if(!p) throw new Error('empty answer');
+    const c=p.currentConditions||{}, cond=v(c.condition), t=num(c.temperature), ts=Date.parse(v(c.timestamp));
+    D.ec=cond||''; D.ect=t; D.stn=v(c.station);
+    cond||t!=null?mark(r,'now',true,`${cond||'No wording this hour'}, ${t==null?'–':t+'°'} at ${D.stn||'the EC station'}`):mark(r,'now',false,'Opened, but no conditions inside');
+    if(!cond) raw.now=c;
+    const m=(Date.now()-ts)/60000; isNaN(m)?mark(r,'fresh',false,'No time on the reading'):mark(r,'fresh',m<120,'Observed '+ago(m));
+  }catch(e){ if(!res.now) mark(r,'now',false,'Could not open: '+e.message); for(const k of ['fresh','hr','day']) if(!res[k]) mark(r,k,false,'Skipped: no city feed'); return }
+  const H=hours(p).map(h=>({t:Date.parse(v(h.timestamp)),c:v(h.condition),lop:num(h.lop)})).filter(h=>h.c);
+  const sn=H.filter(h=>kind(h.c)==='snow'&&h.t<Date.now()+864e5); D.soon=sn.length>0;
+  H.length>=12?mark(r,'hr',true,`${H.length} hours. `+(sn.length?`Snow in ${sn.length}, first at ${hr(sn[0].t)}`:'No snow in them')):mark(r,'hr',false,H.length+' hours received, expected 24');
+  const F=periods(p).map(f=>({n:pName(f),x:pText(f)})).filter(f=>f.x), fs=F.filter(f=>kind(f.x)==='snow');
+  F.length>=6?mark(r,'day',true,`${F.length} days and nights. `+(fs.length?'Snow: '+fs.map(f=>f.n+(cmOf(f.x)?' '+cmTxt(cmOf(f.x)):'')).join(', '):'No snow in them')):mark(r,'day',false,F.length+' periods received, expected about 12');
+}
+/* somewhere in Canada it is snowing: use a real city to prove the snow words and cm are read properly */
+async function ecSnow(r){
+  let word=null, cm=null, near=null, got=0, err='';
+  for(let i=0;i<SNOWY.length&&!(word&&cm);i+=4){
+    const js=await Promise.all(SNOWY.slice(i,i+4).map(id=>get(API+id+'?f=json').catch(e=>{ err=e.message; return null }))); if(r!==run) return;
+    for(const j of js){ if(!j||!j.properties) continue; got++; const nm=cityName(j), p=j.properties, cur=v(p.currentConditions&&p.currentConditions.condition);
+      const h=hours(p).find(h=>kind(v(h.condition))==='snow');
+      if(!word&&(kind(cur)==='snow'||h)) word=kind(cur)==='snow'?`${nm} now: ${cur}`:`${nm} at ${hr(Date.parse(v(h.timestamp)))}: ${v(h.condition)}`;
+      for(const f of periods(p)){ const x=pText(f); if(kind(x)!=='snow') continue; near=near||{city:nm,text:x,precipitation:f.precipitation};
+        const c=cmOf(x); if(c&&!cm){ cm=`${nm}, ${pName(f)}: ${cmTxt(c)}`; raw.cm={city:nm,text:x,precipitation:f.precipitation};
+          const g=j.geometry&&j.geometry.coordinates; if(g) D.demo={nm,la:g[1],lo:g[0]} } } }
+  }
+  if(!got){ mark(r,'word',false,'No city opened: '+err); mark(r,'cm',false,'No city opened: '+err); return }
+  word?mark(r,'word',true,word):mark(r,'word',false,`No snow in the ${got} cities tried, so nothing to read yet`);
+  cm?mark(r,'cm',true,cm):mark(r,'cm',false,near?'Snow is forecast but no cm in the wording':`No snow amounts in the ${got} cities tried`);
+  if(!cm&&near) raw.cm=near;
+  if(D.demo) try{ D.demo.d=await model(D.demo.la,D.demo.lo) }catch(e){}
+  if(r===run) table();
+}
+async function model(la,lo){ const j=await get(`${OM}?latitude=${la}&longitude=${lo}&timezone=auto&forecast_days=10&daily=snowfall_sum&hourly=snowfall&models=gem_seamless`);
+  const d=j.daily||{}; if(!Array.isArray(d.snowfall_sum)) throw new Error('no snowfall in the answer'); return d.time.map((t,i)=>({t,cm:d.snowfall_sum[i]})) }
+async function ecModel(r){ try{ const d=await model(...LOC); if(r!==run) return; const ok=d.filter(x=>x.cm!=null); D.van=d; table();
+    const s=ok.filter(x=>x.cm>0); ok.length>=5?mark(r,'mdl',true,`${ok.length} of 10 days have an amount. `+(s.length?`Vancouver total ${s.reduce((a,x)=>a+x.cm,0).toFixed(1)} cm`:'None for Vancouver')):mark(r,'mdl',false,`Only ${ok.length} of 10 days have an amount`) }
+  catch(e){ mark(r,'mdl',false,'Could not open: '+e.message) } }
+async function radar(r){ const [a,o]=LOC, u=`${GEO}?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=Radar_1km_SfcPrecipType&query_layers=Radar_1km_SfcPrecipType&styles=&crs=EPSG:4326&bbox=${a-.05},${o-.05},${a+.05},${o+.05}&width=11&height=11&i=5&j=5&info_format=application/json`;
+  try{ const j=await get(u); if(r!==run) return; if(!Array.isArray(j.features)) throw new Error('unexpected answer');
+    const p=j.features[0]&&j.features[0].properties; raw.radar=p||'no features';
+    if(!p){ D.radar='none'; return mark(r,'rad',true,'Answered: nothing falling at the test point') }
+    const words=Object.entries(p).filter(([k,x])=>typeof x==='string'&&!/time|date|layer|title|url/i.test(k)).map(([,x])=>x).join(' '), k=kind(words), val=p.value??p.pixel_value??null;
+    if(k!=='none'){ D.radar=k; mark(r,'rad',true,'Answered: '+k+' falling at the test point') }
+    else if(val===null||+val===0||/nodata|none|no echo|undetect/i.test(words)){ D.radar='none'; mark(r,'rad',true,'Answered: nothing falling at the test point') }
+    else mark(r,'rad',false,'Answered, but the type is not readable yet. Use Copy results') }
+  catch(e){ mark(r,'rad',false,'Could not ask: '+e.message) } }
+async function tempest(r){ let tok=''; try{ tok=localStorage.getItem('sandboxToken')||localStorage.getItem('tempestToken')||'' }catch(e){}
+  if(!tok) return mark(r,'tp',false,'No token here. Open this test from Sandbox’s Settings');
+  const g=async(p,q)=>{ const j=await get(REST+p+'?'+new URLSearchParams({...q,token:tok})); return j };
+  try{ const s=((await g('/stations',{})).stations||[])[0], d=s&&(s.devices||[]).find(x=>x.device_type==='ST'); if(!d) throw new Error('no Tempest sensor found');
+    const n=Math.floor(Date.now()/1000), o=((await g('/observations/device/'+d.device_id,{time_start:n-1200,time_end:n})).obs||[]).filter(x=>x&&x[7]!=null); if(r!==run) return;
+    if(!o.length) throw new Error('no readings in the last 20 minutes');
+    const l=o[o.length-1], wet=o.some(x=>x[0]>n-600&&(x[12]>0||x[13]>0)); D.t=l[7]; D.wet=wet;
+    mark(r,'tp',true,`${l[7].toFixed(1)}°, ${wet?'feels drops':'feels no drops'}, read ${ago((n-l[0])/60)}`) }
+  catch(e){ mark(r,'tp',false,e.message) } }
+
+/* ---------- right-hand side ---------- */
+const FL=(c,f)=>`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 30a8 8 0 0 1 .8-16A11 11 0 0 1 36 16.500a7 7 0 0 1-1 13.500z" fill="${c}"/>${f?'<g fill="#fff"><circle cx="16" cy="37" r="2.400"/><circle cx="25" cy="42" r="2.400"/><circle cx="33" cy="37" r="2.400"/></g>':''}</svg>`;
+function verdict(){ const t=D.t??D.ect??null, any=D.ec!=null||D.radar!=null, x=any?snowMode({ec:D.ec,radar:D.radar??null,t,wet:!!D.wet,soon:!!D.soon}):null; D.v=x;
+  $('verd').innerHTML=x?FL(x.m==='on'?'#dcefff':x.m==='ice'?'#7fc4ff':'#8aa0bf',x.m==='on'||x.m==='soon')+`<div><b>${WORD[x.m]}</b><span>${esc(x.why)}</span></div>`:'<div><b>Not known</b><span>Environment Canada and radar did not answer</span></div>';
+  const f=(k,a,c)=>`<div><small>${k}</small><b class="${c||''}">${esc(a)}</b></div>`;
+  $('facts').innerHTML=f('EC says',D.ec||'–')+f('Radar',D.radar==='none'?'Nothing':D.radar?D.radar[0].toUpperCase()+D.radar.slice(1):'–')+f(D.t!=null?'Your station':'EC temperature',t==null?'–':(+t).toFixed(1)+'°',D.t!=null?'st':'')+f('Station feels',D.t==null?'–':D.wet?'Drops':'Nothing',D.t!=null?'st':'') }
+function table(){ const a=D.van||[], b=D.demo&&D.demo.d||[], n=x=>!x||x.cm==null?'<td class="z">–</td>':x.cm>0?`<td class="s">${x.cm.toFixed(1)} cm</td>`:'<td class="z">0</td>', L=a.length?a:b;
+  if(!L.length) return;
+  $('fc').innerHTML=`<table><tr><th>Day</th><th>Vancouver</th>${b.length?`<th>${esc(D.demo.nm)}</th>`:''}</tr>`+L.map((x,i)=>`<tr><td>${new Date(x.t+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})}</td>${n(a[i])}${b.length?n(b[i]):''}</tr>`).join('')+`</table><p class="note">${b.length?esc(D.demo.nm)+' is there only to prove snow amounts work. ':''}These are forecasts, not measurements.</p>` }
+function rules(r){ let bad=0; $('sc').innerHTML=CASES.map(([n,i,want])=>{ const got=snowMode(i).m, ok=got===want; if(!ok) bad++; return `<div class="t ${ok?'pass':'fail'}"><span class="dot">${ok?'PASS':'FAIL'}</span><div><b>${esc(n)}</b><span>${WORD[got]}${ok?'':', expected '+WORD[want]}</span></div></div>` }).join('');
+  mark(r,'rules',!bad,bad?bad+' of '+CASES.length+' wrong':CASES.length+' of '+CASES.length+' correct') }
+async function go(){ const r=++run; res={}; raw={}; D={}; build(); $('fc').innerHTML='<p class="note">Loading…</p>'; $('verd').innerHTML='<div><b>Checking…</b><span>Asking Environment Canada, radar and your station</span></div>'; $('facts').innerHTML='';
+  rules(r); const demo=ecSnow(r), mdl=ecModel(r);
+  await Promise.all([ecCity(r),radar(r),tempest(r)]); if(r===run) verdict();
+  await Promise.all([demo,mdl]); if(r===run&&!(D.van||(D.demo&&D.demo.d))) $('fc').innerHTML='<p class="note">No snow forecast received.</p>' }
+$('again').onclick=go;
+$('copy').onclick=async()=>{ const b=$('copy'), x=VERSION+' · '+new Date().toLocaleString()+'\n'+T.filter(t=>t[0]!=='h').map(([id,n])=>`${res[id]?res[id].ok?'PASS':'FAIL':'....'}  ${n}: ${res[id]?res[id].msg:'still testing'}`).join('\n')+(D.v?`\nVerdict: ${WORD[D.v.m]} (${D.v.why})`:'')+'\nRaw: '+JSON.stringify(raw).slice(0,1500);
+  let ok=false; try{ await navigator.clipboard.writeText(x); ok=true }catch(e){ const a=document.createElement('textarea'); a.value=x; a.style.cssText='position:fixed;opacity:0'; document.body.append(a); a.select(); try{ ok=document.execCommand('copy') }catch(_){} a.remove() }
+  b.textContent=ok?'Copied':'Copy failed'; setTimeout(()=>b.textContent='Copy results',1800) };
+const hint=$('hint');
+document.addEventListener('pointerover',e=>{ const b=e.target.closest('[data-hint]'); if(!b||e.pointerType==='touch'){ hint.style.opacity=0; return }
+  hint.textContent=b.dataset.hint; const r=b.getBoundingClientRect(); hint.style.left=Math.max(8,Math.min(innerWidth-hint.offsetWidth-8,r.left))+'px'; hint.style.top=r.bottom+8+'px'; hint.style.opacity=1 });
+go();
+</script>
+</body>
+</html>

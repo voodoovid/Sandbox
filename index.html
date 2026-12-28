@@ -226,6 +226,9 @@
   .saved p { margin: 0; font-size: 15px; }
   .saved p span { color: var(--soft); display: block; font-size: 13px; }
   .saved-btns { display: flex; gap: 8px; flex: none; }
+  /* v0.97: snow test pop-up */
+  #dlgSnow { width: min(1120px, calc(100% - 24px)); height: calc(100% - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: none; }
+  #dlgSnow iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #07101f; }
   /* v0.95: Remove token asks first, in a floating pop-up above Settings */
   #dlgRemove { width: min(380px, calc(100% - 32px)); text-align: center; padding: 22px 20px 18px; }
   #dlgRemove h2 { font: 650 20px var(--round); margin: 0 0 8px; }
@@ -632,6 +635,14 @@
     </section>
 
     <section class="set">
+      <h3>Snow test</h3>
+      <div class="panel"><div class="saved">
+        <p>Snow for Whether (or not)<span>Environment Canada snow, radar and the snow mode rules</span></p>
+        <button class="btn ghost" type="button" id="openSnow" title="Open the snow pass/fail tests">Open</button>
+      </div></div>
+    </section>
+
+    <section class="set">
       <h3>Log</h3>
       <div class="panel"><pre id="log"></pre></div>
     </section>
@@ -648,6 +659,12 @@
     <button class="btn ghost" type="button" id="rmNo" title="Cancel and keep the token">Keep token</button>
     <button class="btn danger" type="button" id="rmYes" title="Delete the token from this device">Remove</button>
   </div>
+</dialog>
+
+<!-- v0.97: snow tests for Whether (or not), in a floating pop-up -->
+<dialog id="dlgSnow" aria-labelledby="hSnow">
+  <div class="sheet-head"><h2 id="hSnow">Snow test</h2><button class="btn small" type="button" id="snowClose" title="Close the snow test">Close</button></div>
+  <iframe id="snowFrame" title="Snow test" allow="clipboard-write"></iframe>
 </dialog>
 
 <dialog id="dlgManual" aria-labelledby="hManual">
@@ -886,7 +903,7 @@
 <script>
 (() => {
   "use strict";
-  const VERSION = "v0.96";
+  const VERSION = "v0.97";
   // minutes -> hours and minutes (e.g. 190 -> "3 h 10 min"); html=true wraps units in <small>
   function hm(total, html) {
     const t = Math.max(0, Math.round(total)), h = Math.floor(t / 60), m = t % 60;
@@ -984,6 +1001,12 @@
   function openSettings() { if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute("open", ""); }
   function closeSettings() { if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open"); }
   $("gear").addEventListener("click", openSettings);
+  // v0.97: the snow test opens above Settings; it runs when opened and stops when closed
+  { const sn = $("dlgSnow"), fr = $("snowFrame");
+    $("openSnow").addEventListener("click", () => { fr.src = "snow-test.html"; if (!sn.open) sn.showModal(); });
+    $("snowClose").addEventListener("click", () => sn.close());
+    sn.addEventListener("click", (e) => { if (e.target === sn) sn.close(); });
+    sn.addEventListener("close", () => { fr.src = "about:blank"; }); }
   $("done").addEventListener("click", closeSettings);
   dlg.addEventListener("click", (e) => { if (e.target === dlg) closeSettings(); });
 
